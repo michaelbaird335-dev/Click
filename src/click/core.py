@@ -980,8 +980,8 @@ class _OptTables:
     long_opts: dict[str, Option]
     """Map each long name, like ``--a`` or ``-ab``, to its option."""
 
-    secondary_opts: set[str]
-    """The secondary names of boolean flags, like ``--no-a``."""
+    secondary_opts: dict[str, Option]
+    """Map each secondary name of a boolean flag, like ``--no-a``, to its option."""
 
     opt_prefixes: set[str]
     """The one and two character prefixes used by options, to check if a token
@@ -1144,19 +1144,6 @@ class Command:
 
         if __debug__:
             import warnings
-
-            opts = [opt for param in params for opt in param.opts]
-            opts_counter = Counter(opts)
-            duplicate_opts = (opt for opt, count in opts_counter.items() if count > 1)
-
-            for duplicate_opt in duplicate_opts:
-                warnings.warn(
-                    (
-                        f"The parameter {duplicate_opt} is used more than once. "
-                        "Remove its duplicate as parameters should be unique."
-                    ),
-                    stacklevel=3,
-                )
 
             # Options may deliberately share a storage name to compete for
             # the same value (feature switches), but an argument sharing a
@@ -1459,13 +1446,14 @@ class Command:
         """Map each normalized short and long option name to its option, and collect
         the positional arguments in order.
 
-        :raise TypeError: Two different option names normalize to the same name.
+        :raise TypeError: An option name is declared more than once, or two
+            different option names normalize to the same name.
         """
         opt_prefixes: set[str] = {"-", "--"}
         short_opts: dict[str, Option] = {}
         long_opts: dict[str, Option] = {}
         # Normalized secondary names, for easier comparison during parsing.
-        secondary_opts: set[str] = set()
+        secondary_opts: dict[str, Option] = {}
         arg_params: list[Argument] = []
         # Normalized name to the option, declared spelling, and whether it's a
         # secondary name, to detect spellings that only collide after normalizing.
@@ -1477,7 +1465,9 @@ class Command:
 
                 if param.is_bool_flag and param.secondary_opts:
                     names.extend((n, True) for n in param.secondary_opts)
-                    secondary_opts.update(normalize(n) for n in param.secondary_opts)
+                    secondary_opts.update(
+                        (normalize(n), param) for n in param.secondary_opts
+                    )
 
                 for original, is_secondary in names:
                     name = normalize(original)
@@ -1485,11 +1475,17 @@ class Command:
                     if name in claimed:
                         other, other_original, other_is_secondary = claimed[name]
 
-                        # An identical spelling is a duplicate declaration, which
-                        # get_params warns about, and the last one keeps winning.
-                        if original != other_original and (
-                            other is not param or other_is_secondary != is_secondary
-                        ):
+                        if other is param and other_is_secondary == is_secondary:
+                            pass
+                        elif original == other_original:
+                            raise TypeError(
+                                _(
+                                    "The option name {name!r} is used more than"
+                                    " once, which makes all but one of them"
+                                    " unreachable. Give each option a unique name."
+                                ).format(name=original)
+                            )
+                        else:
                             raise TypeError(
                                 _(
                                     "The option names {first!r} and {second!r} both"
@@ -1563,7 +1559,7 @@ class Command:
                 return len(values[opt.name]) + 1
 
             if opt.is_bool_flag and opt.secondary_opts:
-                return name not in tables.secondary_opts
+                return tables.secondary_opts.get(name) is not opt
 
             return opt.flag_activation_value
 
