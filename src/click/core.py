@@ -307,6 +307,9 @@ class Context:
         context. ``Command.show_default`` overrides this default for the
         specific command.
 
+    .. versionchanged:: 9.0
+        The ``protected_args`` attribute is removed.
+
     .. versionchanged:: 8.2
         The ``protected_args`` attribute is deprecated and will be removed in
         Click 9.0. ``args`` will contain remaining unparsed tokens.
@@ -536,18 +539,6 @@ class Context:
         # and both fall back to their default value.
         self._param_default_explicit = {}
         self._exit_stack = ExitStack()
-
-    @property
-    def protected_args(self) -> list[str]:
-        import warnings
-
-        warnings.warn(
-            "'protected_args' is deprecated and will be removed in Click 9.0."
-            " 'args' will contain remaining unparsed tokens.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return []
 
     def to_info_dict(self) -> dict[str, t.Any]:
         """Gather information that could be useful for a tool generating

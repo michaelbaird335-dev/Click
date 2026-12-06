@@ -49,13 +49,6 @@ def test_unknown_attribute_raises(module):
         _ = module.no_such_attribute
 
 
-def test_context_protected_args_deprecated():
-    ctx = click.Context(click.Command("cli"))
-
-    with pytest.warns(DeprecationWarning, match="protected_args"):
-        assert ctx.protected_args == []
-
-
 @pytest.mark.parametrize(
     ("param", "expected"),
     [
