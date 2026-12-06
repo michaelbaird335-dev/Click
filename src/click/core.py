@@ -3313,6 +3313,37 @@ class Parameter(ABC):
     ) -> tuple[t.Any, list[str]]:
         """Process the value produced by the parser from user input.
 
+        This resolves the value from the command line, environment variable,
+        default map, default, or prompt, converts it, runs the :attr:`callback`,
+        and stores the result in :attr:`Context.params`.
+
+        An override must always call ``super().handle_parse_result()``, which
+        does all of the above.
+
+        Work done before calling ``super()`` can change the value. ``opts`` maps
+        each parameter :attr:`name` to the list of values given on the command
+        line, and the last one is used unless :attr:`multiple` is set. Pass a
+        modified copy to supply or rewrite the value.
+
+        .. code-block:: python
+
+            def handle_parse_result(self, ctx, opts, args):
+                if self.name not in opts:
+                    opts = {**opts, self.name: ["kiwi"]}
+                return super().handle_parse_result(ctx, opts, args)
+
+        Work done after calling ``super()`` can observe the result. The value
+        is in ``ctx.params[self.name]`` and its source is returned by
+        :meth:`Context.get_parameter_source`. Use this to record or react to
+        the final value.
+        """
+        return self._handle_parse_result(ctx, opts, args)
+
+    def _handle_parse_result(
+        self, ctx: Context, opts: cabc.Mapping[str, t.Any], args: list[str]
+    ) -> tuple[t.Any, list[str]]:
+        """Process the value produced by the parser from user input.
+
         Always process the value through the Parameter's :attr:`type`, wherever it
         comes from.
 
@@ -3393,7 +3424,7 @@ class Parameter(ABC):
             # Lost arbitration; restore the winning option's source.
             ctx.set_parameter_source(self.name, existing_source)
         # else: ctx.params[self.name] was populated by code that bypassed
-        # handle_parse_result (from another option's callback for example). Keep
+        # _handle_parse_result (from another option's callback for example). Keep
         # the provisional source recorded before process_value so downstream
         # lookups don't return ``None``.
 
