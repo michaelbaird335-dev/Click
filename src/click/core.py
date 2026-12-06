@@ -1452,8 +1452,9 @@ class Command:
         """Map each normalized short and long option name to its option, and collect
         the positional arguments in order.
 
-        :raise TypeError: An option name is declared more than once, or two
-            different option names normalize to the same name.
+        :raise TypeError: An option name is declared more than once, two
+            different option names normalize to the same name, or an optional
+            argument is declared before a required variadic argument.
         """
         opt_prefixes: set[str] = {"-", "--"}
         short_opts: dict[str, Option] = {}
@@ -1523,6 +1524,18 @@ class Command:
                         long_opts[name] = param
 
             elif isinstance(param, Argument):
+                if param.nargs == -1 and param.required:
+                    for other in arg_params:
+                        if not other.required:
+                            raise TypeError(
+                                _(
+                                    "Parsing optional argument {argument!r} before"
+                                    " required variadic argument {variadic!r} is"
+                                    " ambiguous."
+                                    " Use an option instead."
+                                ).format(argument=other.name, variadic=param.name)
+                            )
+
                 arg_params.append(param)
 
         return _OptTables(

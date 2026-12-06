@@ -20,6 +20,10 @@ Unreleased
   instead of one silently making the other unreachable. This includes the on
   and off names of a boolean flag, such as `-s/-S`.
 
+- An optional argument declared before a required variadic (`nargs=-1`)
+  argument raises a `TypeError` when parsing, since its default could never be
+  used. Use an option instead. {pr}`3924`
+
 - Drop support for Python 3.10. {pr}`3920` {pr}`3921`
 - A parameter name that is not a valid Python identifier, or that is a Python
   keyword, is deprecated and raises `TypeError` in Click 9.0. {pr}`3866`
