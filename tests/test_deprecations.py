@@ -84,6 +84,57 @@ def test_parameter_subclass_without_override_is_silent(base):
             pass
 
 
+@pytest.mark.parametrize(
+    ("param", "args", "expect"),
+    [
+        (click.Option(["--fruit"], default="apple"), [], "apple"),
+        (click.Option(["--fruit"]), ["--fruit", "kiwi"], "kiwi"),
+        (click.Argument(["fruit"]), ["kiwi"], "kiwi"),
+    ],
+    ids=["option-default", "option-commandline", "argument"],
+)
+def test_parameter_consume_value_deprecated(param, args, expect):
+    cli = click.Command("cli", params=[param])
+    ctx = cli.make_context("cli", args, resilient_parsing=True)
+    opts = {param.name: [expect]} if args else {}
+
+    with pytest.warns(DeprecationWarning, match="consume_value"):
+        value, _ = param.consume_value(ctx, opts)
+
+    assert value == expect
+
+
+@pytest.mark.parametrize("base", [click.Parameter, click.Option, click.Argument])
+def test_parameter_consume_value_override_deprecated(base):
+    with pytest.warns(DeprecationWarning, match="overrides 'consume_value'"):
+
+        class Custom(base):  # type: ignore[misc, valid-type]
+            def consume_value(self, ctx, opts):
+                return super().consume_value(ctx, opts)
+
+
+def test_parameter_consume_value_override_still_called(runner):
+    """Click calls an override until the method is removed."""
+    with pytest.warns(DeprecationWarning, match="overrides 'consume_value'"):
+
+        class UpperOption(click.Option):
+            def consume_value(self, ctx, opts):
+                value, source = super().consume_value(ctx, opts)
+                return value.upper(), source
+
+    @click.command()
+    @click.option("--fruit", cls=UpperOption)
+    def cli(fruit):
+        return fruit
+
+    with pytest.warns(DeprecationWarning, match="'consume_value' is deprecated"):
+        result = runner.invoke(
+            cli, ["--fruit", "kiwi"], standalone_mode=False, catch_exceptions=False
+        )
+
+    assert result.return_value == "KIWI"
+
+
 def test_isolated_filesystem_deprecated(runner):
     with pytest.warns(DeprecationWarning, match="isolated_filesystem"):
         with runner.isolated_filesystem():

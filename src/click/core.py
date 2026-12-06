@@ -2760,6 +2760,16 @@ class Parameter(ABC):
                 stacklevel=_outside_click_stacklevel(skip=("abc",)),
             )
 
+        if "consume_value" in cls.__dict__:
+            import warnings
+
+            warnings.warn(
+                f"{cls.__name__} overrides 'consume_value'. That method is"
+                " deprecated and will be removed.",
+                DeprecationWarning,
+                stacklevel=_outside_click_stacklevel(skip=("abc",)),
+            )
+
     def __init__(
         self,
         param_decls: cabc.Sequence[str] | None = None,
@@ -3029,6 +3039,26 @@ class Parameter(ABC):
         return value
 
     def consume_value(
+        self, ctx: Context, opts: cabc.Mapping[str, list[t.Any]]
+    ) -> tuple[t.Any, ParameterSource]:
+        """Returns the parameter value and the source it came from.
+
+        .. deprecated:: 8.6.0
+            Will be removed. Click still calls an override in a subclass
+            until then.
+
+        :meta private:
+        """
+        import warnings
+
+        warnings.warn(
+            "'consume_value' is deprecated and will be removed.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self._consume_value(ctx, opts)
+
+    def _consume_value(
         self, ctx: Context, opts: cabc.Mapping[str, list[t.Any]]
     ) -> tuple[t.Any, ParameterSource]:
         """Returns the parameter value produced by the parser.
@@ -3301,7 +3331,10 @@ class Parameter(ABC):
         existing_default_explicit = ctx._param_default_explicit.get(self.name, False)
 
         with augment_usage_errors(ctx, param=self):
-            value, source = self.consume_value(ctx, opts)
+            if type(self).consume_value is not Parameter.consume_value:
+                value, source = self.consume_value(ctx, opts)
+            else:
+                value, source = self._consume_value(ctx, opts)
 
             # Record the source before processing so eager callbacks and type
             # conversion can inspect it. Restored after arbitration if this
@@ -3590,7 +3623,7 @@ class Option(Parameter):
 
         Resolves a missing :attr:`flag_value` to ``True`` for actual flag options and
         ``None`` otherwise. Used by the parser (:meth:`Command.parse_args`) and the
-        runtime (:meth:`consume_value`) so :attr:`flag_value` can keep the :data:`UNSET`
+        runtime (``_consume_value``) so :attr:`flag_value` can keep the :data:`UNSET`
         sentinel for "did the user pass one?" introspection.
         """
         if self.flag_value is UNSET:
@@ -4106,7 +4139,7 @@ class Option(Parameter):
             # boolean: a truthy reading activates the flag and the function receives
             # ``flag_value``; a falsy reading produces ``False``; an unrecognized
             # reading falls through as ``None``. Folding the substitution here means
-            # :meth:`consume_value` no longer has to repeat it in a source-checked
+            # ``_consume_value`` no longer has to repeat it in a source-checked
             # branch.
             if rv == self.flag_value:
                 return self.flag_value
@@ -4126,7 +4159,7 @@ class Option(Parameter):
 
         return rv
 
-    def consume_value(
+    def _consume_value(
         self, ctx: Context, opts: cabc.Mapping[str, list[t.Any]]
     ) -> tuple[t.Any, ParameterSource]:
         """For :class:`Option`, the value can be collected from an interactive prompt
@@ -4138,7 +4171,7 @@ class Option(Parameter):
 
         :meta private:
         """
-        value, source = super().consume_value(ctx, opts)
+        value, source = super()._consume_value(ctx, opts)
 
         # The parser emits a sentinel when a flag is allowed to be used without a value.
         # Resolve it to a prompt or to the activation value depending on the option's
