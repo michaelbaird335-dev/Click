@@ -1413,9 +1413,15 @@ class Command:
                 raise
 
         args = rest
+        # Only a multiple option keeps every occurrence, others use the last one.
+        opts = {
+            param.name: v if param.multiple else v[-1]
+            for param in params
+            if (v := values.get(param.name))
+        }
 
         for param in iter_params_for_processing(param_order, params):
-            args = param.handle_parse_result(ctx, values, args)[1]
+            args = param.handle_parse_result(ctx, opts, args)[1]
 
         # We now have all parameters' values into `ctx.params`, but the data may contain
         # the `UNSET` sentinel.
@@ -3039,7 +3045,7 @@ class Parameter(ABC):
         return value
 
     def consume_value(
-        self, ctx: Context, opts: cabc.Mapping[str, list[t.Any]]
+        self, ctx: Context, opts: cabc.Mapping[str, t.Any]
     ) -> tuple[t.Any, ParameterSource]:
         """Returns the parameter value and the source it came from.
 
@@ -3059,7 +3065,7 @@ class Parameter(ABC):
         return self._consume_value(ctx, opts)
 
     def _consume_value(
-        self, ctx: Context, opts: cabc.Mapping[str, list[t.Any]]
+        self, ctx: Context, opts: cabc.Mapping[str, t.Any]
     ) -> tuple[t.Any, ParameterSource]:
         """Returns the parameter value produced by the parser.
 
@@ -3073,10 +3079,6 @@ class Parameter(ABC):
         """
         # Collect from the parse the value passed by the user to the CLI.
         value: t.Any = opts.get(self.name, UNSET)
-
-        if value is not UNSET and not self.multiple:
-            # Use only the last occurrence of the option if multiple isn't enabled.
-            value = value[-1]
 
         # If the value is set, it means it was sourced from the command line by the
         # parser, otherwise it left unset by default.
@@ -3321,15 +3323,16 @@ class Parameter(ABC):
         does all of the above.
 
         Work done before calling ``super()`` can change the value. ``opts`` maps
-        each parameter :attr:`name` to the list of values given on the command
-        line, and the last one is used unless :attr:`multiple` is set. Pass a
-        modified copy to supply or rewrite the value.
+        each parameter :attr:`name` to the value given on the command line,
+        which is the last occurrence, or a list of every occurrence if
+        :attr:`multiple` is set. Pass a modified copy to supply or rewrite the
+        value.
 
         .. code-block:: python
 
             def handle_parse_result(self, ctx, opts, args):
                 if self.name not in opts:
-                    opts = {**opts, self.name: ["kiwi"]}
+                    opts = {**opts, self.name: "kiwi"}
                 return super().handle_parse_result(ctx, opts, args)
 
         Work done after calling ``super()`` can observe the result. The value
@@ -4191,7 +4194,7 @@ class Option(Parameter):
         return rv
 
     def _consume_value(
-        self, ctx: Context, opts: cabc.Mapping[str, list[t.Any]]
+        self, ctx: Context, opts: cabc.Mapping[str, t.Any]
     ) -> tuple[t.Any, ParameterSource]:
         """For :class:`Option`, the value can be collected from an interactive prompt
         if the option is a flag that needs a value (and the :attr:`prompt` property is

@@ -96,7 +96,7 @@ def test_parameter_subclass_without_override_is_silent(base):
 def test_parameter_consume_value_deprecated(param, args, expect):
     cli = click.Command("cli", params=[param])
     ctx = cli.make_context("cli", args, resilient_parsing=True)
-    opts = {param.name: [expect]} if args else {}
+    opts = {param.name: expect} if args else {}
 
     with pytest.warns(DeprecationWarning, match="consume_value"):
         value, _ = param.consume_value(ctx, opts)
