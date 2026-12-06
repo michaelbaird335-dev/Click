@@ -1797,6 +1797,11 @@ class Command:
             elif len(rest) >= arg.nargs:
                 values[arg.name].append(tuple(rest[: arg.nargs]))
                 del rest[: arg.nargs]
+            elif rest and ctx.resilient_parsing and ctx.allow_extra_args:
+                # Extra args would be treated as the next chained command, so
+                # consume the partial value instead. It isn't recorded, so shell
+                # completion still sees the argument as incomplete.
+                rest.clear()
             elif rest:
                 message = ngettext(
                     "Argument {name!r} requires {nargs} values but 1 was given.",
